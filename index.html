@@ -1,0 +1,2474 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>FreeBoard Pro | Premium Whiteboard</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        :root {
+            --bg: #f8f9fa;
+            --panel: #ffffff;
+            --text: #212529;
+            --border: #dee2e6;
+            --accent: #6c5ce7;
+            --danger: #fd79a8;
+            --success: #00b894;
+            --tooltip-bg: #2d3436;
+            --shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            --radius: 12px;
+        }
+
+        body.dark {
+            --bg: #121212;
+            --panel: #1e1e1e;
+            --text: #f8f9fa;
+            --border: #444;
+            --accent: #a29bfe;
+            --danger: #ff7675;
+            --success: #00cec9;
+            --tooltip-bg: #f8f9fa;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        #canvas-wrap {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        canvas {
+            display: block;
+            background: var(--bg);
+        }
+
+        #toolbar {
+            position: absolute;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--panel);
+            padding: 10px 15px;
+            border-radius: var(--radius);
+            border: 1px solid var(--border);
+            display: flex;
+            gap: 10px;
+            box-shadow: var(--shadow);
+            flex-wrap: wrap;
+            max-width: 95vw;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        .tool-group {
+            display: flex;
+            gap: 8px;
+            padding: 5px 10px;
+            border-right: 1px solid var(--border);
+            align-items: center;
+        }
+
+        .tool-group:last-child {
+            border-right: none;
+        }
+
+        button {
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            padding: 8px;
+            border-radius: 8px;
+            color: var(--text);
+            font-size: 16px;
+            transition: all 0.2s;
+            position: relative;
+            min-width: 36px;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        button:hover {
+            background: rgba(0, 0, 0, 0.05);
+        }
+
+        button.active {
+            background: var(--accent);
+            color: white;
+        }
+
+        button.danger {
+            color: var(--danger);
+        }
+
+        button.success {
+            color: var(--success);
+        }
+
+        /* Tooltips using data-tip attribute */
+        [data-tip] {
+            position: relative;
+        }
+
+        [data-tip]::after {
+            content: attr(data-tip);
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #333;
+            color: white;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            white-space: nowrap;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s, transform 0.2s;
+            z-index: 1000;
+            margin-bottom: 8px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        }
+
+        [data-tip]:hover::after {
+            opacity: 1;
+            transform: translateX(-50%) translateY(-2px);
+        }
+
+        input[type="color"] {
+            width: 24px;
+            height: 24px;
+            border: none;
+            padding: 0;
+            background: none;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+
+        select {
+            background: var(--panel);
+            color: var(--text);
+            border: 1px solid var(--border);
+            padding: 5px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+            height: 30px;
+        }
+
+        #rec-panel {
+            display: none;
+            position: absolute;
+            top: 70px;
+            right: 20px;
+            background: var(--panel);
+            padding: 15px;
+            border-radius: var(--radius);
+            border: 1px solid var(--border);
+            flex-direction: column;
+            gap: 10px;
+            z-index: 101;
+            width: 220px;
+            box-shadow: var(--shadow);
+        }
+
+        #rec-panel.visible {
+            display: flex;
+        }
+
+        #rec-status {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 12px;
+            display: none;
+            align-items: center;
+            gap: 8px;
+            z-index: 200;
+            box-shadow: var(--shadow);
+        }
+
+        .blink {
+            width: 10px;
+            height: 10px;
+            background: red;
+            border-radius: 50%;
+            animation: blink 1s infinite;
+        }
+
+        @keyframes blink {
+            50% {
+                opacity: 0;
+            }
+        }
+
+        #webcam-source {
+            display: none;
+        }
+
+        #help-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        #help-modal.active {
+            display: flex;
+        }
+
+        .help-box {
+            background: var(--panel);
+            width: 80%;
+            max-width: 800px;
+            max-height: 90vh;
+            padding: 25px;
+            border-radius: var(--radius);
+            overflow-y: auto;
+            box-shadow: var(--shadow);
+        }
+
+        .help-box h2 {
+            color: var(--accent);
+            margin-bottom: 15px;
+        }
+
+        .help-box h3 {
+            margin-top: 20px;
+            margin-bottom: 10px;
+            color: var(--text);
+        }
+
+        .help-box p,
+        .help-box li {
+            margin-bottom: 8px;
+            line-height: 1.5;
+        }
+
+        .help-box ul {
+            padding-left: 20px;
+        }
+
+        #color-wheel-modal {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: var(--panel);
+            padding: 20px;
+            border-radius: var(--radius);
+            z-index: 1001;
+            box-shadow: var(--shadow);
+            width: 300px;
+        }
+
+        #color-wheel {
+            width: 250px;
+            height: 250px;
+            border-radius: 50%;
+            background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red);
+            cursor: pointer;
+            margin: 0 auto 15px;
+            position: relative;
+        }
+
+        #color-wheel::after {
+            content: '';
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            background: white;
+            border: 2px solid #333;
+            border-radius: 50%;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+
+        #selected-color {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            border: 2px solid var(--border);
+            margin: 0 auto 15px;
+            display: block;
+        }
+
+        .modal-close {
+            position: absolute;
+            top: 10px;
+            right: 15px;
+            background: none;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+        }
+
+        #text-editor {
+            position: absolute;
+            display: none;
+            z-index: 500;
+            min-width: 100px;
+            min-height: 40px;
+            padding: 8px 12px;
+            font-family: 'Segoe UI', sans-serif;
+            border: 2px dashed var(--accent);
+            border-radius: 8px;
+            background: var(--panel);
+            color: var(--text);
+            resize: both;
+            overflow: auto;
+            outline: none;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+        }
+
+        #text-editor:focus {
+            border-color: var(--accent);
+            border-style: solid;
+        }
+
+        /* Layers Panel */
+        #layers-panel {
+            position: absolute;
+            left: 15px;
+            top: 80px;
+            width: 200px;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 10px;
+            z-index: 100;
+            display: none;
+            box-shadow: var(--shadow);
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        #layers-panel.visible {
+            display: block;
+        }
+
+        .layer-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px;
+            border-radius: 6px;
+            cursor: pointer;
+            margin-bottom: 4px;
+        }
+
+        .layer-item:hover {
+            background: rgba(0, 0, 0, 0.05);
+        }
+
+        .layer-item.active {
+            background: var(--accent);
+            color: white;
+        }
+
+        .layer-item input {
+            width: 16px;
+            height: 16px;
+        }
+
+        .layer-name {
+            flex: 1;
+            font-size: 13px;
+        }
+
+        /* Pages Tabs */
+        #pages-bar {
+            position: absolute;
+            bottom: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--panel);
+            padding: 8px 12px;
+            border-radius: var(--radius);
+            border: 1px solid var(--border);
+            display: flex;
+            gap: 8px;
+            z-index: 100;
+            box-shadow: var(--shadow);
+        }
+
+        .page-tab {
+            padding: 6px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            background: transparent;
+            border: 1px solid var(--border);
+        }
+
+        .page-tab.active {
+            background: var(--accent);
+            color: white;
+            border-color: var(--accent);
+        }
+
+        .page-tab:hover:not(.active) {
+            background: rgba(0, 0, 0, 0.05);
+        }
+
+        /* Templates Modal */
+        #templates-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #templates-modal.active {
+            display: flex;
+        }
+
+        .templates-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .template-card {
+            background: var(--bg);
+            border: 2px solid var(--border);
+            border-radius: 10px;
+            padding: 15px;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.2s;
+        }
+
+        .template-card:hover {
+            border-color: var(--accent);
+            transform: scale(1.02);
+        }
+
+        .template-card .icon {
+            font-size: 32px;
+            margin-bottom: 8px;
+        }
+
+        /* Comments Panel */
+        #comments-panel {
+            position: absolute;
+            right: 15px;
+            top: 80px;
+            width: 280px;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 15px;
+            z-index: 100;
+            display: none;
+            box-shadow: var(--shadow);
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        #comments-panel.visible {
+            display: block;
+        }
+
+        .comment-thread {
+            margin-bottom: 10px;
+        }
+
+        .comment-msg {
+            background: var(--bg);
+            padding: 8px;
+            border-radius: 6px;
+            margin-bottom: 5px;
+            font-size: 13px;
+        }
+
+        .comment-input {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            margin-top: 8px;
+        }
+
+        /* Analytics Modal */
+        #analytics-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #analytics-modal.active {
+            display: flex;
+        }
+
+        .stat-card {
+            background: var(--bg);
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 28px;
+            font-weight: bold;
+            color: var(--accent);
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #666;
+        }
+
+        /* Version History */
+        #history-panel {
+            position: absolute;
+            bottom: 60px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--panel);
+            padding: 10px 20px;
+            border-radius: var(--radius);
+            border: 1px solid var(--border);
+            display: none;
+            z-index: 100;
+            box-shadow: var(--shadow);
+            width: 400px;
+        }
+
+        #history-panel.visible {
+            display: block;
+        }
+
+        #history-slider {
+            width: 100%;
+        }
+
+        /* Laser Pointer */
+        .laser-dot {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background: radial-gradient(circle, #ff0000 0%, transparent 70%);
+            border-radius: 50%;
+            pointer-events: none;
+            box-shadow: 0 0 10px #ff0000, 0 0 20px #ff0000;
+        }
+
+        /* Voice Note Pin */
+        .voice-pin {
+            cursor: pointer;
+        }
+
+        /* Snap Guides */
+        .snap-guide {
+            position: absolute;
+            background: #ff6b81;
+            z-index: 50;
+            pointer-events: none;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="canvas-wrap">
+        <canvas id="main-canvas"></canvas>
+    </div>
+    <textarea id="text-editor" placeholder="Type here..."></textarea>
+    <video id="webcam-source" autoplay playsinline muted></video>
+
+    <div id="toolbar">
+        <!-- Logo -->
+        <div
+            style="display:flex; align-items:center; margin-right:15px; padding-right:15px; border-right:1px solid var(--border);">
+            <div
+                style="background:linear-gradient(135deg, #6c5ce7, #00b894); color:white; font-weight:bold; font-size:18px; padding:8px 12px; border-radius:10px; letter-spacing:1px; box-shadow:0 2px 10px rgba(108,92,231,0.4);">
+                FB</div>
+            <span style="margin-left:8px; font-weight:600; font-size:14px; color:var(--text);">FreeBoard Pro</span>
+        </div>
+        <div class="tool-group">
+            <button id="btn-help" data-tip="Help Manual"><i class="fas fa-question-circle"></i></button>
+            <button id="btn-save" data-tip="Save Project"><i class="fas fa-save"></i></button>
+            <button id="btn-load" data-tip="Load Project"><i class="fas fa-folder-open"></i></button>
+            <button id="btn-export" data-tip="Export Image"><i class="fas fa-file-image"></i></button>
+            <button id="btn-theme" data-tip="Dark Mode"><i class="fas fa-moon"></i></button>
+        </div>
+
+        <div class="tool-group">
+            <button id="btn-undo" data-tip="Undo"><i class="fas fa-undo"></i></button>
+            <button id="btn-redo" data-tip="Redo"><i class="fas fa-redo"></i></button>
+        </div>
+
+        <div class="tool-group">
+            <button id="btn-move" data-tip="Select/Move/Resize" class="active"><i
+                    class="fas fa-mouse-pointer"></i></button>
+            <button id="btn-pen" data-tip="Pen"><i class="fas fa-pen"></i></button>
+            <button id="btn-pencil" data-tip="Pencil"><i class="fas fa-pencil-alt"></i></button>
+            <button id="btn-text" data-tip="Text Box"><i class="fas fa-font"></i></button>
+            <button id="btn-note" data-tip="Sticky Note"><i class="fas fa-sticky-note"></i></button>
+            <button id="btn-eraser" data-tip="Eraser"><i class="fas fa-eraser"></i></button>
+            <button id="btn-fill" data-tip="Fill Color"><i class="fas fa-fill-drip"></i></button>
+        </div>
+
+        <div class="tool-group">
+            <select id="shape-select" title="Shape">
+                <option value="rect">⬜ Rectangle</option>
+                <option value="circle">⭕ Circle</option>
+                <option value="triangle">🔺 Triangle</option>
+                <option value="arrow">➡️ Arrow</option>
+                <option value="diamond">💠 Diamond</option>
+                <option value="cylinder">🛢️ Cylinder</option>
+            </select>
+            <button id="btn-add-shape" data-tip="Add Shape">➕</button>
+            <button id="btn-connect" data-tip="Connector"><i class="fas fa-project-diagram"></i></button>
+        </div>
+
+        <div class="tool-group">
+            <input type="color" id="color-picker" value="#000000" data-tip="Stroke Color">
+            <input type="range" id="size-slider" min="1" max="50" value="3" title="Size" style="width:80px"
+                data-tip="Brush Size">
+            <select id="bg-select" title="Background" data-tip="Background">
+                <option value="dots">Dots</option>
+                <option value="grid">Grid</option>
+                <option value="white">White</option>
+                <option value="dark">Dark</option>
+                <option value="custom">Custom Image</option>
+            </select>
+            <input type="file" id="bg-upload" hidden accept="image/*">
+        </div>
+
+        <div class="tool-group">
+            <button id="btn-laser" data-tip="Laser Pointer"><i class="fas fa-dot-circle"></i></button>
+            <button id="btn-comment" data-tip="Add Comment"><i class="fas fa-comment"></i></button>
+            <button id="btn-voice" data-tip="Voice Note"><i class="fas fa-microphone"></i></button>
+        </div>
+
+        <div class="tool-group">
+            <button id="btn-import" data-tip="Import Image"><i class="fas fa-file-import"></i></button>
+            <button id="btn-rec-menu" data-tip="Recording"><i class="fas fa-video"></i></button>
+            <button id="btn-delete" data-tip="Delete" class="danger"><i class="fas fa-trash"></i></button>
+        </div>
+
+        <div class="tool-group">
+            <button id="btn-layers" data-tip="Layers"><i class="fas fa-layer-group"></i></button>
+            <button id="btn-templates" data-tip="Templates"><i class="fas fa-th-large"></i></button>
+            <button id="btn-history" data-tip="History"><i class="fas fa-history"></i></button>
+            <button id="btn-analytics" data-tip="Analytics"><i class="fas fa-chart-bar"></i></button>
+            <button id="btn-share" data-tip="Live Share" style="background:#00b894;"><i
+                    class="fas fa-share-alt"></i></button>
+            <button id="btn-ai" data-tip="AI Analyze">✨</button>
+        </div>
+    </div>
+
+    <!-- Current Tool Indicator -->
+    <div id="tool-indicator"
+        style="position:fixed; top:70px; left:50%; transform:translateX(-50%); background:var(--accent); color:white; padding:8px 20px; border-radius:20px; font-weight:bold; font-size:14px; z-index:100; box-shadow:0 4px 15px rgba(0,0,0,0.2);">
+        🖱️ Move
+    </div>
+
+    <div id="rec-panel">
+        <strong>🎥 Recording Setup</strong>
+        <div>
+            <label>Resolution:</label>
+            <select id="rec-res">
+                <option value="720">720p (HD)</option>
+                <option value="1080" selected>1080p (FHD)</option>
+                <option value="2160">4K (UHD)</option>
+            </select>
+        </div>
+        <label><input type="checkbox" id="rec-mic" checked> Include Microphone</label>
+        <label><input type="checkbox" id="rec-cam" checked> Include Webcam</label>
+        <div style="display:flex; gap:10px; margin-top:10px;">
+            <button id="btn-cam-toggle" style="flex:1; border:1px solid var(--border)">📹 Webcam</button>
+            <button id="btn-rec-start" style="flex:1; background:var(--danger); color:white;">🔴 Record</button>
+        </div>
+        <div style="font-size:10px; color:#666; margin:10px 0 5px;">Webcam Shape:</div>
+        <div style="display:flex; gap:5px;">
+            <button id="btn-cam-sq" style="flex:1; font-size:12px;">⬜</button>
+            <button id="btn-cam-cir" style="flex:1; font-size:12px;">⭕</button>
+        </div>
+    </div>
+
+    <div id="rec-status">
+        <div class="blink"></div> Recording...
+    </div>
+    <input type="file" id="img-input" hidden accept="image/*">
+    <input type="file" id="file-input" hidden accept=".board">
+
+    <div id="help-modal">
+        <div class="help-box">
+            <button class="modal-close"
+                onclick="document.getElementById('help-modal').classList.remove('active')">✕</button>
+            <h2>📖 FreeBoard Pro User Manual</h2>
+
+            <h3>🖌️ Drawing Tools</h3>
+            <ul>
+                <li><strong>Pen:</strong> Draw smooth lines.</li>
+                <li><strong>Pencil:</strong> Draw translucent/sketchy lines.</li>
+                <li><strong>Eraser:</strong> Remove drawn content.</li>
+                <li><strong>Fill Color:</strong> Fill closed shapes with color (click inside shape).</li>
+            </ul>
+
+            <h3>📝 Text & Notes</h3>
+            <ul>
+                <li><strong>Text Box:</strong> Click to add text anywhere.</li>
+                <li><strong>Sticky Note:</strong> Add yellow notes (like real sticky notes).</li>
+            </ul>
+
+            <h3>🔷 Shapes</h3>
+            <ul>
+                <li>Select a shape (rectangle, circle, etc.) and click "Add Shape".</li>
+                <li>Drag to resize/move shapes.</li>
+            </ul>
+
+            <h3>🔗 Connectors</h3>
+            <ul>
+                <li>Click "Connector", then click two shapes to link them.</li>
+            </ul>
+
+            <h3>🎨 Colors & Backgrounds</h3>
+            <ul>
+                <li>Change stroke color with the color picker.</li>
+                <li>Adjust brush size with the slider.</li>
+                <li>Choose backgrounds: Dots, Grid, White, Dark, or upload a custom image.</li>
+            </ul>
+
+            <h3>🖥️ Canvas Controls</h3>
+            <ul>
+                <li><strong>Pan:</strong> Hold <kbd>Space</kbd> + Drag.</li>
+                <li><strong>Zoom:</strong> Scroll mouse wheel.</li>
+                <li><strong>Reset View:</strong> Double-click empty space.</li>
+            </ul>
+
+            <h3>🎥 Recording</h3>
+            <ul>
+                <li>Click "Recording" to open the panel.</li>
+                <li>Toggle webcam/microphone as needed.</li>
+                <li>Click "Record" to start, "Stop" to save.</li>
+            </ul>
+
+            <h3>💾 File Operations</h3>
+            <ul>
+                <li><strong>Save:</strong> Save your project as a `.board` file.</li>
+                <li><strong>Load:</strong> Open a saved `.board` file.</li>
+                <li><strong>Export:</strong> Save canvas as PNG.</li>
+                <li><strong>Import Image:</strong> Add images to the canvas.</li>
+            </ul>
+
+            <h3>❌ Undo/Redo</h3>
+            <ul>
+                <li><strong>Undo:</strong> Revert last action.</li>
+                <li><strong>Redo:</strong> Reapply undone action.</li>
+            </ul>
+
+            <h3>🌙 Dark Mode</h3>
+            <ul>
+                <li>Toggle for comfortable viewing.</li>
+            </ul>
+
+            <h3>✨ AI Analyze</h3>
+            <ul>
+                <li>Export canvas for AI analysis (mock feature).</li>
+            </ul>
+        </div>
+
+        <div id="color-wheel-modal">
+            <button class="modal-close"
+                onclick="document.getElementById('color-wheel-modal').style.display='none'">✕</button>
+            <h3>🎨 Select Fill Color</h3>
+            <div id="color-wheel"></div>
+            <div id="selected-color"></div>
+            <button id="btn-apply-fill"
+                style="background:var(--accent); color:white; border:none; padding:8px 15px; border-radius:6px;">Apply
+                Fill</button>
+        </div>
+
+        <!-- Layers Panel -->
+        <div id="layers-panel">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <strong>📚 Layers</strong>
+                <button id="btn-add-layer" style="font-size:14px; padding:4px 8px;">+ Add</button>
+            </div>
+            <div id="layers-list"></div>
+        </div>
+
+        <!-- Pages Bar -->
+        <div id="pages-bar">
+            <div id="pages-list" style="display:flex; gap:5px;"></div>
+            <button id="btn-add-page" style="font-size:12px; padding:4px 8px;">+ Page</button>
+        </div>
+
+        <!-- History Panel -->
+        <div id="history-panel">
+            <strong>🕐 Version History</strong>
+            <div style="margin-top:10px;">
+                <input type="range" id="history-slider" min="0" max="100" value="100">
+                <div id="history-time" style="text-align:center; font-size:12px; margin-top:5px;">Current</div>
+            </div>
+        </div>
+
+        <!-- Comments Panel -->
+        <div id="comments-panel">
+            <strong>💬 Comments</strong>
+            <div id="comments-list" style="margin-top:10px;"></div>
+            <input type="text" class="comment-input" id="comment-input" placeholder="Add a reply...">
+            <button id="btn-add-comment-reply" style="margin-top:5px; width:100%; padding:6px;">Reply</button>
+        </div>
+
+        <!-- Templates Modal -->
+        <div id="templates-modal">
+            <div class="help-box" style="max-width:600px;">
+                <button class="modal-close"
+                    onclick="document.getElementById('templates-modal').classList.remove('active')">✕</button>
+                <h2>📋 Choose a Template</h2>
+                <div class="templates-grid">
+                    <div class="template-card" data-template="blank">
+                        <div class="icon">📄</div>
+                        <div>Blank</div>
+                    </div>
+                    <div class="template-card" data-template="flowchart">
+                        <div class="icon">🔀</div>
+                        <div>Flowchart</div>
+                    </div>
+                    <div class="template-card" data-template="kanban">
+                        <div class="icon">📊</div>
+                        <div>Kanban</div>
+                    </div>
+                    <div class="template-card" data-template="mindmap">
+                        <div class="icon">🧠</div>
+                        <div>Mind Map</div>
+                    </div>
+                    <div class="template-card" data-template="lecture">
+                        <div class="icon">📚</div>
+                        <div>Lecture</div>
+                    </div>
+                    <div class="template-card" data-template="brainstorm">
+                        <div class="icon">💡</div>
+                        <div>Brainstorm</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Analytics Modal -->
+        <div id="analytics-modal">
+            <div class="help-box" style="max-width:500px;">
+                <button class="modal-close"
+                    onclick="document.getElementById('analytics-modal').classList.remove('active')">✕</button>
+                <h2>📊 Board Analytics</h2>
+                <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:15px; margin-top:20px;">
+                    <div class="stat-card">
+                        <div class="stat-value" id="stat-objects">0</div>
+                        <div class="stat-label">Total Objects</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="stat-strokes">0</div>
+                        <div class="stat-label">Strokes</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="stat-shapes">0</div>
+                        <div class="stat-label">Shapes</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="stat-texts">0</div>
+                        <div class="stat-label">Text Items</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="stat-time">0m</div>
+                        <div class="stat-label">Session Time</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="stat-edits">0</div>
+                        <div class="stat-label">Total Edits</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Share Modal -->
+        <div id="share-modal"
+            style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:1000; align-items:center; justify-content:center;">
+            <div class="help-box" style="max-width:400px;">
+                <button class="modal-close"
+                    onclick="document.getElementById('share-modal').style.display='none'">✕</button>
+                <h2>🔗 Live Share</h2>
+                <p style="color:#666; font-size:13px; margin-bottom:15px;">Share your whiteboard in real-time!</p>
+
+                <div id="share-status"
+                    style="padding:10px; border-radius:8px; margin-bottom:15px; background:#f0f0f0; text-align:center;">
+                    <span id="connection-status">⚪ Not Connected</span>
+                </div>
+
+                <div style="display:flex; gap:10px; margin-bottom:15px;">
+                    <button id="btn-create-room"
+                        style="flex:1; padding:12px; background:#00b894; color:white; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">
+                        🏠 Create Room
+                    </button>
+                    <button id="btn-leave-room"
+                        style="flex:1; padding:12px; background:#fd79a8; color:white; border:none; border-radius:8px; font-weight:bold; cursor:pointer; display:none;">
+                        🚪 Leave
+                    </button>
+                </div>
+
+                <div id="room-code-display"
+                    style="display:none; text-align:center; padding:15px; background:#e8f5e9; border-radius:8px; margin-bottom:15px;">
+                    <div style="font-size:12px; color:#666;">Your Room Code:</div>
+                    <div id="my-room-code" style="font-size:24px; font-weight:bold; color:#00b894; letter-spacing:3px;">
+                    </div>
+                    <button
+                        onclick="navigator.clipboard.writeText(document.getElementById('my-room-code').textContent); alert('Copied!');"
+                        style="margin-top:8px; padding:5px 15px; cursor:pointer;">📋 Copy</button>
+                </div>
+
+                <div style="text-align:center; margin:15px 0; color:#999;">— OR —</div>
+
+                <div style="display:flex; gap:10px;">
+                    <input type="text" id="join-code-input" placeholder="Enter room code..."
+                        style="flex:1; padding:12px; border:1px solid #ddd; border-radius:8px; font-size:16px; text-transform:uppercase;">
+                    <button id="btn-join-room"
+                        style="padding:12px 20px; background:#6c5ce7; color:white; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">
+                        Join
+                    </button>
+                </div>
+
+                <div id="peers-list" style="margin-top:15px; font-size:12px; color:#666;"></div>
+            </div>
+
+            <!-- Context Menu for Objects -->
+            <div id="context-menu"
+                style="display:none; position:fixed; background:white; border-radius:10px; box-shadow:0 4px 20px rgba(0,0,0,0.25); z-index:2000; overflow:hidden; min-width:140px;">
+                <button id="ctx-copy"
+                    style="display:block; width:100%; padding:12px 16px; border:none; background:white; text-align:left; cursor:pointer; font-size:14px; border-bottom:1px solid #eee;">
+                    📋 Copy
+                </button>
+                <button id="ctx-edit"
+                    style="display:block; width:100%; padding:12px 16px; border:none; background:white; text-align:left; cursor:pointer; font-size:14px; border-bottom:1px solid #eee;">
+                    ✏️ Edit
+                </button>
+                <button id="ctx-delete"
+                    style="display:block; width:100%; padding:12px 16px; border:none; background:white; text-align:left; cursor:pointer; font-size:14px; color:#e74c3c;">
+                    🗑️ Delete
+                </button>
+            </div>
+
+            <script>
+                /** CORE ENGINE **/
+                const canvas = document.getElementById('main-canvas');
+                const ctx = canvas.getContext('2d');
+                const videoSrc = document.getElementById('webcam-source');
+
+                const app = {
+                    mode: 'move',
+                    theme: 'light',
+                    color: '#000000',
+                    fillColor: '#000000',
+                    size: 3,
+                    bg: 'dots',
+                    bgImg: null,
+                    view: { x: 0, y: 0, z: 1 },
+                    isPanning: false,
+                    panStart: { x: 0, y: 0 },
+                    objects: [],
+                    selection: null,
+                    webcam: { active: false, x: 20, y: 20, w: 240, h: 180, shape: 'rect', dragging: false },
+                    recorder: null,
+                    recording: false,
+                    history: { undo: [], redo: [] },
+                    activeObjId: null,
+                    keys: { gemini: '', openai: '', groq: '' },
+                    // New Features
+                    layers: [{ id: 1, name: 'Layer 1', visible: true, locked: false }],
+                    activeLayer: 0,
+                    pages: [{ id: 1, name: 'Page 1', objects: [], view: { x: 0, y: 0, z: 1 }, bg: 'dots' }],
+                    activePage: 0,
+                    laserTrail: [],
+                    laserActive: false,
+                    comments: [],
+                    activeComment: null,
+                    voiceRecording: false,
+                    voiceRecorder: null,
+                    analytics: { sessionStart: Date.now(), edits: 0, clicks: [] },
+                    snapEnabled: true,
+                    snapGuides: { x: null, y: null }
+                };
+
+                // --- INIT ---
+                function init() {
+                    if (localStorage.getItem('fb_theme') === 'dark') toggleTheme(true);
+                    resize();
+                    window.addEventListener('resize', resize);
+                    requestAnimationFrame(loop);
+                }
+
+                function resize() {
+                    canvas.width = window.innerWidth;
+                    canvas.height = window.innerHeight;
+                }
+
+                // --- RENDER LOOP ---
+                function loop() {
+                    render();
+                    requestAnimationFrame(loop);
+                }
+
+                function render() {
+                    ctx.setTransform(1, 0, 0, 1, 0, 0);
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                    // Background
+                    drawBackground();
+
+                    // Apply Zoom/Pan
+                    ctx.setTransform(app.view.z, 0, 0, app.view.z, app.view.x, app.view.y);
+
+                    // Draw Connectors
+                    app.objects.forEach(o => { if (o.type === 'connector') drawConnector(o); });
+
+                    // Draw Objects
+                    app.objects.forEach((o, i) => {
+                        if (o.type === 'connector') return;
+                        ctx.save();
+
+                        if (o.type === 'stroke') {
+                            ctx.beginPath();
+                            ctx.strokeStyle = o.color;
+                            ctx.lineWidth = o.size;
+                            ctx.lineCap = 'round';
+                            ctx.lineJoin = 'round';
+                            if (o.tool === 'pencil') ctx.globalAlpha = 0.6;
+                            if (o.tool === 'eraser') ctx.globalCompositeOperation = 'destination-out';
+                            if (o.points.length) {
+                                ctx.moveTo(o.points[0].x, o.points[0].y);
+                                for (let j = 1; j < o.points.length; j++) ctx.lineTo(o.points[j].x, o.points[j].y);
+                            }
+                            ctx.stroke();
+                            ctx.globalCompositeOperation = 'source-over';
+                        }
+                        else if (o.type === 'shape') {
+                            ctx.strokeStyle = o.color;
+                            ctx.lineWidth = o.size;
+                            ctx.beginPath();
+                            drawShapeGeometry(o);
+                            if (o.fill) {
+                                ctx.fillStyle = o.fill;
+                                ctx.fill();
+                            }
+                            ctx.stroke();
+                        }
+                        else if (o.type === 'text') {
+                            ctx.font = `${o.size * 5 + 10}px sans-serif`;
+                            ctx.fillStyle = o.color;
+                            ctx.fillText(o.text, o.x, o.y);
+                        }
+                        else if (o.type === 'note') {
+                            ctx.fillStyle = app.theme === 'dark' ? '#d97706' : '#fef3c7';
+                            ctx.fillRect(o.x, o.y, o.w, o.h);
+                            ctx.fillStyle = '#000';
+                            ctx.font = '14px sans-serif';
+                            ctx.fillText(o.text, o.x + 10, o.y + 20);
+                        }
+                        else if (o.type === 'image') {
+                            ctx.drawImage(o.img, o.x, o.y, o.w, o.h);
+                        }
+                        else if (o.type === 'audio') {
+                            // Draw audio pin
+                            ctx.fillStyle = '#e74c3c';
+                            ctx.beginPath();
+                            ctx.arc(o.x, o.y, 20, 0, Math.PI * 2);
+                            ctx.fill();
+                            ctx.fillStyle = 'white';
+                            ctx.font = '16px FontAwesome, sans-serif';
+                            ctx.fillText('🎤', o.x - 10, o.y + 6);
+                        }
+                        else if (o.type === 'comment') {
+                            // Draw comment pin
+                            ctx.fillStyle = '#3498db';
+                            ctx.beginPath();
+                            ctx.arc(o.x, o.y, 16, 0, Math.PI * 2);
+                            ctx.fill();
+                            ctx.fillStyle = 'white';
+                            ctx.font = '12px sans-serif';
+                            ctx.fillText('💬', o.x - 8, o.y + 5);
+                        }
+
+                        // Selection Box
+                        if (app.selection === i && app.mode === 'move') {
+                            const b = getBounds(o);
+                            ctx.strokeStyle = '#4f46e5';
+                            ctx.lineWidth = 1 / app.view.z;
+                            ctx.setLineDash([5, 5]);
+                            ctx.strokeRect(b.x - 5, b.y - 5, b.w + 10, b.h + 10);
+                            ctx.fillStyle = '#4f46e5';
+                            ctx.setLineDash([]);
+                            ctx.fillRect(b.x + b.w, b.y + b.h, 10 / app.view.z, 10 / app.view.z);
+                        }
+                        ctx.restore();
+                    });
+
+                    // Draw eraser lasso while drawing
+                    if (app.mode === 'eraser' && typeof eraserLassoPoints !== 'undefined' && eraserLassoPoints.length > 1) {
+                        ctx.save();
+                        ctx.setTransform(app.view.z, 0, 0, app.view.z, app.view.x, app.view.y);
+                        ctx.beginPath();
+                        ctx.strokeStyle = '#ff4757';
+                        ctx.lineWidth = 2 / app.view.z;
+                        ctx.setLineDash([8, 4]);
+                        ctx.moveTo(eraserLassoPoints[0].x, eraserLassoPoints[0].y);
+                        for (let i = 1; i < eraserLassoPoints.length; i++) {
+                            ctx.lineTo(eraserLassoPoints[i].x, eraserLassoPoints[i].y);
+                        }
+                        ctx.stroke();
+                        ctx.setLineDash([]);
+                        ctx.restore();
+                    }
+
+                    // Webcam - show when video has data (readyState >= 2)
+                    if (app.webcam.active && videoSrc.srcObject && videoSrc.readyState >= 2) {
+                        ctx.setTransform(1, 0, 0, 1, 0, 0);
+                        ctx.save();
+                        ctx.beginPath();
+                        if (app.webcam.shape === 'circle') {
+                            ctx.arc(app.webcam.x + app.webcam.w / 2, app.webcam.y + app.webcam.h / 2, app.webcam.w / 2, 0, Math.PI * 2);
+                        } else {
+                            ctx.rect(app.webcam.x, app.webcam.y, app.webcam.w, app.webcam.h);
+                        }
+                        ctx.clip();
+                        ctx.drawImage(videoSrc, app.webcam.x, app.webcam.y, app.webcam.w, app.webcam.h);
+                        ctx.lineWidth = 4;
+                        ctx.strokeStyle = 'red';
+                        ctx.stroke();
+                        if (app.recording) {
+                            ctx.fillStyle = 'red';
+                            ctx.beginPath();
+                            ctx.arc(app.webcam.x + 15, app.webcam.y + 15, 5, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                        ctx.restore();
+                    }
+
+                    // Laser Trail
+                    if (app.mode === 'laser' && app.laserTrail.length > 0) {
+                        ctx.save();
+                        ctx.setTransform(app.view.z, 0, 0, app.view.z, app.view.x, app.view.y);
+                        app.laserTrail.forEach((p, i) => {
+                            ctx.beginPath();
+                            ctx.fillStyle = `rgba(255, 0, 0, ${p.alpha})`;
+                            ctx.shadowColor = 'red';
+                            ctx.shadowBlur = 15;
+                            ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+                            ctx.fill();
+                        });
+                        ctx.restore();
+                    }
+
+                    // Snap Guides
+                    if (app.snapGuides.x !== null) {
+                        ctx.save();
+                        ctx.setTransform(1, 0, 0, 1, 0, 0);
+                        const sx = app.snapGuides.x * app.view.z + app.view.x;
+                        ctx.strokeStyle = '#ff6b81';
+                        ctx.lineWidth = 1;
+                        ctx.setLineDash([5, 5]);
+                        ctx.beginPath();
+                        ctx.moveTo(sx, 0);
+                        ctx.lineTo(sx, canvas.height);
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+                    if (app.snapGuides.y !== null) {
+                        ctx.save();
+                        ctx.setTransform(1, 0, 0, 1, 0, 0);
+                        const sy = app.snapGuides.y * app.view.z + app.view.y;
+                        ctx.strokeStyle = '#ff6b81';
+                        ctx.lineWidth = 1;
+                        ctx.setLineDash([5, 5]);
+                        ctx.beginPath();
+                        ctx.moveTo(0, sy);
+                        ctx.lineTo(canvas.width, sy);
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+                }
+
+                function drawBackground() {
+                    ctx.fillStyle = app.theme === 'dark' ? '#121212' : '#f8f9fa';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                    if (app.bg === 'custom' && app.bgImg) {
+                        ctx.drawImage(app.bgImg, app.view.x, app.view.y, canvas.width, canvas.height);
+                        return;
+                    }
+
+                    if (app.bg === 'dark') {
+                        ctx.fillStyle = '#121212';
+                        ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    } else if (app.bg === 'white') {
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    }
+
+                    if (app.bg === 'grid') {
+                        ctx.strokeStyle = app.theme === 'dark' ? '#333' : '#e0e0e0';
+                        ctx.lineWidth = 1;
+                        const gridSize = 40 * app.view.z;
+                        for (let x = app.view.x % gridSize; x < canvas.width; x += gridSize) {
+                            ctx.beginPath();
+                            ctx.moveTo(x, 0);
+                            ctx.lineTo(x, canvas.height);
+                            ctx.stroke();
+                        }
+                        for (let y = app.view.y % gridSize; y < canvas.height; y += gridSize) {
+                            ctx.beginPath();
+                            ctx.moveTo(0, y);
+                            ctx.lineTo(canvas.width, y);
+                            ctx.stroke();
+                        }
+                    }
+                    else if (app.bg === 'dots') {
+                        ctx.fillStyle = app.theme === 'dark' ? '#444' : '#ccc';
+                        const dotSize = 2 * app.view.z;
+                        const spacing = 40 * app.view.z;
+                        for (let x = app.view.x % spacing; x < canvas.width; x += spacing) {
+                            for (let y = app.view.y % spacing; y < canvas.height; y += spacing) {
+                                ctx.beginPath();
+                                ctx.arc(x, y, dotSize, 0, Math.PI * 2);
+                                ctx.fill();
+                            }
+                        }
+                    }
+                }
+
+                function drawShapeGeometry(s) {
+                    const x = s.x, y = s.y, w = s.w, h = s.h;
+                    if (s.shape === 'rect') ctx.rect(x, y, w, h);
+                    else if (s.shape === 'circle') ctx.ellipse(x + w / 2, y + h / 2, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2);
+                    else if (s.shape === 'triangle') { ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath(); }
+                    else if (s.shape === 'diamond') { ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w, y + h / 2); ctx.lineTo(x + w / 2, y + h); ctx.lineTo(x, y + h / 2); ctx.closePath(); }
+                    else if (s.shape === 'arrow') { ctx.moveTo(x, y + h / 2); ctx.lineTo(x + w - 20, y + h / 2); ctx.moveTo(x + w - 20, y); ctx.lineTo(x + w, y + h / 2); ctx.lineTo(x + w - 20, y + h); }
+                    else if (s.shape === 'cylinder') {
+                        ctx.ellipse(x + w / 2, y + 10, Math.abs(w / 2), 10, 0, 0, Math.PI * 2);
+                        ctx.moveTo(x, y + 10); ctx.lineTo(x, y + h - 10);
+                        ctx.ellipse(x + w / 2, y + h - 10, Math.abs(w / 2), 10, 0, 0, Math.PI);
+                        ctx.lineTo(x + w, y + 10);
+                    }
+                }
+
+                function drawConnector(c) {
+                    const s = app.objects.find(o => o.id === c.s);
+                    const e = app.objects.find(o => o.id === c.e);
+                    if (s && e) {
+                        const sb = getBounds(s), eb = getBounds(e);
+                        ctx.beginPath();
+                        ctx.strokeStyle = 'red';
+                        ctx.lineWidth = 2;
+                        ctx.moveTo(sb.x + sb.w / 2, sb.y + sb.h / 2);
+                        ctx.lineTo(eb.x + eb.w / 2, eb.y + eb.h / 2);
+                        ctx.stroke();
+                    }
+                }
+
+                function getBounds(o) {
+                    if (o.type === 'stroke') {
+                        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                        o.points.forEach(p => { if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x; if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y; });
+                        return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+                    }
+                    if (o.type === 'text') {
+                        ctx.font = `${o.size * 5 + 10}px sans-serif`;
+                        const w = ctx.measureText(o.text).width;
+                        return { x: o.x, y: o.y - (o.size * 5), w: w, h: o.size * 6 };
+                    }
+                    return { x: o.x, y: o.y, w: o.w || o.text.length * o.size * 3, h: o.h || o.size * 6 };
+                }
+
+                // --- INPUT HANDLING ---
+                let isDown = false, startX, startY;
+                let activeObj = null, isResizing = false, isCamDrag = false;
+                let eraserLassoPoints = [];
+
+                canvas.addEventListener('pointerdown', e => {
+                    isDown = true; startX = e.clientX; startY = e.clientY;
+                    const mx = (e.clientX - app.view.x) / app.view.z;
+                    const my = (e.clientY - app.view.y) / app.view.z;
+
+                    if (app.webcam.active && e.clientX > app.webcam.x && e.clientX < app.webcam.x + app.webcam.w && e.clientY > app.webcam.y && e.clientY < app.webcam.y + app.webcam.h) {
+                        isCamDrag = true; return;
+                    }
+
+                    if (app.isPanning) { document.body.classList.add('dragging'); return; }
+
+                    if (app.mode === 'move' || app.mode === 'connect') {
+                        if (app.selection !== null && app.mode === 'move') {
+                            const b = getBounds(app.objects[app.selection]);
+                            if (Math.abs(mx - (b.x + b.w)) < 20 / app.view.z && Math.abs(my - (b.y + b.h)) < 20 / app.view.z) {
+                                isResizing = true;
+                                activeObj = app.objects[app.selection];
+                                return;
+                            }
+                        }
+                        let hit = null;
+                        for (let i = app.objects.length - 1; i >= 0; i--) {
+                            const b = getBounds(app.objects[i]);
+                            if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) { hit = i; break; }
+                        }
+
+                        if (app.mode === 'connect' && hit !== null) {
+                            const objId = app.objects[hit].id;
+                            if (!app.activeObjId) app.activeObjId = objId;
+                            else { app.objects.push({ id: Date.now(), type: 'connector', s: app.activeObjId, e: objId }); app.activeObjId = null; saveHistory(); }
+                            return;
+                        }
+
+                        app.selection = hit;
+                        if (hit !== null) activeObj = app.objects[hit];
+                        return;
+                    }
+
+                    if (app.mode === 'fill') {
+                        const hit = findObjectAtPos(mx, my);
+                        if (hit && (hit.type === 'shape' || hit.type === 'rectangle' || hit.type === 'circle' || hit.type === 'triangle')) {
+                            hit.fill = app.fillColor;
+                            saveHistory();
+                        }
+                        return;
+                    }
+
+                    if (app.mode === 'eraser') {
+                        eraserLassoPoints = [{ x: mx, y: my }];
+                        return;
+                    }
+
+                    if (app.mode === 'comment') {
+                        const text = prompt('Add comment:');
+                        if (text) {
+                            app.objects.push({ id: Date.now(), type: 'comment', x: mx, y: my, thread: [{ text, time: Date.now() }] });
+                            saveHistory();
+                        }
+                        return;
+                    }
+
+                    if (['pen', 'pencil'].includes(app.mode)) {
+                        const s = { id: Date.now(), type: 'stroke', tool: app.mode, color: app.color, size: app.size, points: [{ x: mx, y: my }] };
+                        app.objects.push(s); activeObj = s;
+                        saveHistory();
+                    }
+                });
+
+                window.addEventListener('pointermove', e => {
+                    if (!isDown) return;
+                    const mx = (e.clientX - app.view.x) / app.view.z;
+                    const my = (e.clientY - app.view.y) / app.view.z;
+                    const dx = (e.clientX - startX) / app.view.z;
+                    const dy = (e.clientY - startY) / app.view.z;
+
+                    if (isCamDrag) {
+                        app.webcam.x += e.clientX - startX;
+                        app.webcam.y += e.clientY - startY;
+                        startX = e.clientX; startY = e.clientY;
+                        return;
+                    }
+
+                    if (app.isPanning) {
+                        app.view.x += e.clientX - startX;
+                        app.view.y += e.clientY - startY;
+                        startX = e.clientX; startY = e.clientY;
+                        return;
+                    }
+
+                    if (isResizing && activeObj) {
+                        if (activeObj.type === 'stroke') { activeObj.points.forEach(p => { p.x += dx / 2; p.y += dy / 2; }); }
+                        else { activeObj.w += dx; activeObj.h += dy; if (activeObj.type === 'text') activeObj.size += dx / 20; }
+                        startX = e.clientX; startY = e.clientY;
+                        return;
+                    }
+
+                    if (app.mode === 'move' && activeObj) {
+                        if (activeObj.type === 'stroke') { activeObj.points.forEach(p => { p.x += dx; p.y += dy; }); }
+                        else { activeObj.x += dx; activeObj.y += dy; }
+                        startX = e.clientX; startY = e.clientY;
+                    } else if (['pen', 'pencil'].includes(app.mode) && activeObj) {
+                        activeObj.points.push({ x: mx, y: my });
+                    } else if (app.mode === 'eraser') {
+                        eraserLassoPoints.push({ x: mx, y: my });
+                    }
+                });
+
+                window.addEventListener('pointerup', () => {
+                    // Lasso eraser: delete objects inside the drawn lasso
+                    if (app.mode === 'eraser' && eraserLassoPoints.length > 5) {
+                        const objectsToDelete = [];
+                        app.objects.forEach((obj, idx) => {
+                            if (obj.type === 'connector') return;
+                            const b = getBounds(obj);
+                            const centerX = b.x + b.w / 2;
+                            const centerY = b.y + b.h / 2;
+                            if (isPointInPolygon(centerX, centerY, eraserLassoPoints)) {
+                                objectsToDelete.push(idx);
+                            }
+                        });
+                        // Delete from end to start to preserve indices
+                        objectsToDelete.sort((a, b) => b - a).forEach(idx => {
+                            app.objects.splice(idx, 1);
+                        });
+                        if (objectsToDelete.length > 0) saveHistory();
+                        eraserLassoPoints = [];
+                    }
+                    isDown = false; isResizing = false; isCamDrag = false; activeObj = null;
+                    document.body.classList.remove('dragging');
+                });
+
+                // Point in polygon check for lasso eraser
+                function isPointInPolygon(x, y, polygon) {
+                    if (polygon.length < 3) return false;
+                    let inside = false;
+                    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+                        const xi = polygon[i].x, yi = polygon[i].y;
+                        const xj = polygon[j].x, yj = polygon[j].y;
+                        if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) {
+                            inside = !inside;
+                        }
+                    }
+                    return inside;
+                }
+
+                window.addEventListener('keydown', e => { if (e.code === 'Space') { app.isPanning = true; document.body.classList.add('panning'); } });
+                window.addEventListener('keyup', e => { if (e.code === 'Space') { app.isPanning = false; document.body.classList.remove('panning'); } });
+                canvas.addEventListener('wheel', e => {
+                    e.preventDefault();
+                    const d = e.deltaY < 0 ? 1.1 : 0.9;
+                    app.view.z = Math.min(5, Math.max(0.2, app.view.z * d));
+                });
+                canvas.addEventListener('dblclick', (e) => {
+                    const mx = (e.clientX - app.view.x) / app.view.z;
+                    const my = (e.clientY - app.view.y) / app.view.z;
+
+                    // Check if clicking on an object
+                    for (let i = app.objects.length - 1; i >= 0; i--) {
+                        const obj = app.objects[i];
+                        const b = getBounds(obj);
+                        if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) {
+                            // Edit text
+                            if (obj.type === 'text') {
+                                const screenX = obj.x * app.view.z + app.view.x;
+                                const screenY = obj.y * app.view.z + app.view.y;
+                                app.color = obj.color || '#000';
+                                app.size = obj.size || 3;
+                                document.getElementById('color-picker').value = obj.color || '#000000';
+                                document.getElementById('size-slider').value = obj.size || 3;
+                                showTextEditor(screenX, screenY, obj);
+                                return;
+                            }
+                            // Edit note
+                            if (obj.type === 'note') {
+                                const newText = prompt('Edit note:', obj.text);
+                                if (newText !== null) {
+                                    obj.text = newText;
+                                    saveHistory();
+                                }
+                                return;
+                            }
+                            // Play audio
+                            if (obj.type === 'audio' && obj.data) {
+                                const audio = new Audio(obj.data);
+                                audio.play();
+                                return;
+                            }
+                            // Show comment thread
+                            if (obj.type === 'comment') {
+                                app.activeComment = i;
+                                document.getElementById('comments-panel').classList.add('visible');
+                                renderComments(obj);
+                                return;
+                            }
+                        }
+                    }
+                    // Reset view if clicked on empty area
+                    app.view = { x: 0, y: 0, z: 1 };
+                });
+
+                function renderComments(obj) {
+                    const list = document.getElementById('comments-list');
+                    list.innerHTML = '';
+                    (obj.thread || []).forEach(c => {
+                        const div = document.createElement('div');
+                        div.className = 'comment-msg';
+                        div.textContent = c.text;
+                        list.appendChild(div);
+                    });
+                }
+
+                document.getElementById('btn-add-comment-reply').onclick = () => {
+                    if (app.activeComment === null) return;
+                    const input = document.getElementById('comment-input');
+                    const text = input.value.trim();
+                    if (!text) return;
+                    const obj = app.objects[app.activeComment];
+                    if (!obj.thread) obj.thread = [];
+                    obj.thread.push({ text, time: Date.now() });
+                    input.value = '';
+                    renderComments(obj);
+                    saveHistory();
+                };
+
+                function findObjectAtPos(x, y) {
+                    for (let i = app.objects.length - 1; i >= 0; i--) {
+                        const o = app.objects[i];
+                        const b = getBounds(o);
+                        if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return o;
+                    }
+                    return null;
+                }
+
+                // --- FEATURES ---
+                document.getElementById('btn-cam-toggle').onclick = async () => {
+                    if (app.webcam.active) {
+                        app.webcam.active = false;
+                        videoSrc.srcObject.getTracks().forEach(t => t.stop());
+                    } else {
+                        try {
+                            const s = await navigator.mediaDevices.getUserMedia({ video: true });
+                            videoSrc.srcObject = s;
+                            await videoSrc.play();
+                            app.webcam.active = true;
+                        } catch (e) { alert("Camera access denied!"); }
+                    }
+                };
+
+                document.getElementById('btn-cam-sq').onclick = () => app.webcam.shape = 'rect';
+                document.getElementById('btn-cam-cir').onclick = () => app.webcam.shape = 'circle';
+
+                document.getElementById('btn-rec-start').onclick = async () => {
+                    if (app.recording) {
+                        app.recorder.stop();
+                        app.recording = false;
+                        document.getElementById('rec-status').style.display = 'none';
+                        document.getElementById('btn-rec-start').innerText = '🔴 Record';
+                        return;
+                    }
+                    try {
+                        const mic = document.getElementById('rec-mic').checked;
+                        const cam = document.getElementById('rec-cam').checked;
+                        let tracks = [...canvas.captureStream(60).getVideoTracks()];
+
+                        if (mic) {
+                            const aud = await navigator.mediaDevices.getUserMedia({ audio: true });
+                            tracks.push(...aud.getAudioTracks());
+                        }
+
+                        if (cam && !app.webcam.active) {
+                            const camStream = await navigator.mediaDevices.getUserMedia({ video: true });
+                            videoSrc.srcObject = camStream;
+                            await videoSrc.play();
+                            app.webcam.active = true;
+                        }
+
+                        const stream = new MediaStream(tracks);
+                        const rec = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9' });
+                        const chunks = [];
+                        rec.ondataavailable = e => chunks.push(e.data);
+                        rec.onstop = () => {
+                            const name = prompt("Enter filename:", "recording");
+                            if (!name) return;
+                            const blob = new Blob(chunks, { type: 'video/webm' });
+                            const a = document.createElement('a');
+                            a.href = URL.createObjectURL(blob);
+                            a.download = name + '.webm';
+                            a.click();
+                        };
+                        rec.start();
+                        app.recorder = rec;
+                        app.recording = true;
+                        document.getElementById('rec-status').style.display = 'flex';
+                        document.getElementById('btn-rec-start').innerText = '⬛ Stop';
+                    } catch (e) { alert("Recording error: " + e.message); }
+                };
+
+                const toolNames = {
+                    move: '🖱️ Move', pen: '✏️ Pen', pencil: '✎ Pencil', text: '📝 Text',
+                    eraser: '🧹 Eraser', note: '📒 Sticky Note', connect: '🔗 Connect', fill: '🎨 Fill',
+                    laser: '🔴 Laser Pointer', comment: '💬 Comment', voice: '🎤 Voice Note'
+                };
+                const setTool = (t) => {
+                    app.mode = t;
+                    document.querySelectorAll('#toolbar button').forEach(b => b.classList.remove('active'));
+                    document.getElementById('btn-' + t)?.classList.add('active');
+                    // Preserve dark mode class while updating mode class
+                    document.body.classList.forEach(cls => {
+                        if (cls.startsWith('mode-')) document.body.classList.remove(cls);
+                    });
+                    document.body.classList.add(`mode-${t}`);
+                    app.selection = null;
+                    // Update tool indicator
+                    document.getElementById('tool-indicator').textContent = toolNames[t] || ('🔧 ' + t.charAt(0).toUpperCase() + t.slice(1));
+                };
+                ['move', 'pen', 'pencil', 'text', 'eraser', 'note', 'connect', 'fill'].forEach(t => document.getElementById('btn-' + t)?.addEventListener('click', () => setTool(t)));
+
+                document.getElementById('btn-add-shape').onclick = () => {
+                    const type = document.getElementById('shape-select').value;
+                    const cx = (-app.view.x + canvas.width / 2) / app.view.z;
+                    const cy = (-app.view.y + canvas.height / 2) / app.view.z;
+                    app.objects.push({ id: Date.now(), type: 'shape', shape: type, x: cx - 50, y: cy - 50, w: 100, h: 100, color: app.color, size: app.size });
+                    setTool('move');
+                    saveHistory();
+                };
+
+                // Inline Text Editor
+                const textEditor = document.getElementById('text-editor');
+                let editingTextObj = null;
+                let textEditorPos = { x: 0, y: 0 };
+
+                function showTextEditor(screenX, screenY, existingObj = null) {
+                    editingTextObj = existingObj;
+                    textEditorPos = {
+                        x: (screenX - app.view.x) / app.view.z,
+                        y: (screenY - app.view.y) / app.view.z
+                    };
+
+                    textEditor.style.left = screenX + 'px';
+                    textEditor.style.top = screenY + 'px';
+                    textEditor.style.fontSize = (app.size * 5 + 10) + 'px';
+                    textEditor.style.color = app.color;
+                    textEditor.style.display = 'block';
+                    textEditor.value = existingObj ? existingObj.text : '';
+                    textEditor.focus();
+                }
+
+                function hideTextEditor(save = true) {
+                    if (textEditor.style.display === 'none') return;
+
+                    const text = textEditor.value.trim();
+                    if (save && text) {
+                        if (editingTextObj) {
+                            // Update existing text
+                            editingTextObj.text = text;
+                            editingTextObj.color = app.color;
+                            editingTextObj.size = app.size;
+                        } else {
+                            // Create new text object
+                            app.objects.push({
+                                id: Date.now(),
+                                type: 'text',
+                                text: text,
+                                x: textEditorPos.x,
+                                y: textEditorPos.y,
+                                color: app.color,
+                                size: app.size
+                            });
+                        }
+                        saveHistory();
+                    }
+
+                    textEditor.style.display = 'none';
+                    textEditor.value = '';
+                    editingTextObj = null;
+                }
+
+                // Handle text editor blur (clicking outside)
+                textEditor.addEventListener('blur', () => {
+                    setTimeout(() => hideTextEditor(true), 100);
+                });
+
+                // Handle Enter key to save, Escape to cancel
+                textEditor.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape') {
+                        hideTextEditor(false);
+                    }
+                    // Shift+Enter for new line, Enter alone saves
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        hideTextEditor(true);
+                    }
+                });
+
+                // Click on canvas in text mode
+                canvas.addEventListener('click', (e) => {
+                    if (app.mode === 'text') {
+                        hideTextEditor(true);
+                        showTextEditor(e.clientX, e.clientY);
+                    }
+                });
+
+                // Double-click to edit existing text
+                canvas.addEventListener('dblclick', (e) => {
+                    const mx = (e.clientX - app.view.x) / app.view.z;
+                    const my = (e.clientY - app.view.y) / app.view.z;
+
+                    // Find text object at position
+                    for (let i = app.objects.length - 1; i >= 0; i--) {
+                        const obj = app.objects[i];
+                        if (obj.type === 'text') {
+                            const b = getBounds(obj);
+                            if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) {
+                                const screenX = obj.x * app.view.z + app.view.x;
+                                const screenY = obj.y * app.view.z + app.view.y;
+                                app.color = obj.color;
+                                app.size = obj.size;
+                                document.getElementById('color-picker').value = obj.color;
+                                document.getElementById('size-slider').value = obj.size;
+                                showTextEditor(screenX, screenY, obj);
+                                return;
+                            }
+                        }
+                    }
+                });
+
+                function addNote() {
+                    const t = prompt("Enter note text:");
+                    if (t) {
+                        const cx = (-app.view.x + canvas.width / 2) / app.view.z;
+                        const cy = (-app.view.y + canvas.height / 2) / app.view.z;
+                        app.objects.push({ id: Date.now(), type: 'note', text: t, x: cx, y: cy, w: 150, h: 100 });
+                        setTool('move');
+                        saveHistory();
+                    }
+                }
+                document.getElementById('btn-text').onclick = () => setTool('text');
+                document.getElementById('btn-note').onclick = () => addNote();
+
+                document.getElementById('btn-save').onclick = () => {
+                    const n = prompt("Enter filename:", "project");
+                    if (!n) return;
+                    const blob = new Blob([JSON.stringify({
+                        objects: app.objects,
+                        view: app.view,
+                        bg: app.bg,
+                        theme: app.theme
+                    })], { type: 'application/json' });
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = n + '.board';
+                    a.click();
+                };
+
+                document.getElementById('btn-load').onclick = () => document.getElementById('file-input').click();
+                document.getElementById('file-input').onchange = e => {
+                    const r = new FileReader();
+                    r.onload = ev => {
+                        const data = JSON.parse(ev.target.result);
+                        app.objects = data.objects;
+                        app.view = data.view;
+                        app.bg = data.bg;
+                        app.theme = data.theme;
+                        if (app.theme === 'dark') toggleTheme(true);
+                        saveHistory();
+                    };
+                    r.readAsText(e.target.files[0]);
+                };
+
+                document.getElementById('btn-import').onclick = () => document.getElementById('img-input').click();
+                document.getElementById('img-input').onchange = e => {
+                    const f = e.target.files[0];
+                    const r = new FileReader();
+                    r.onload = ev => {
+                        const img = new Image();
+                        img.onload = () => {
+                            const cx = (-app.view.x + canvas.width / 2) / app.view.z;
+                            const cy = (-app.view.y + canvas.height / 2) / app.view.z;
+                            app.objects.push({ id: Date.now(), type: 'image', img: img, x: cx, y: cy, w: 200, h: 200 * (img.height / img.width) });
+                            saveHistory();
+                        };
+                        img.src = ev.target.result;
+                    };
+                    r.readAsDataURL(f);
+                };
+
+                function toggleTheme(forceDark) {
+                    if (forceDark || !document.body.classList.contains('dark')) {
+                        document.body.classList.add('dark');
+                        app.theme = 'dark';
+                        localStorage.setItem('fb_theme', 'dark');
+                    } else {
+                        document.body.classList.remove('dark');
+                        app.theme = 'light';
+                        localStorage.setItem('fb_theme', 'light');
+                    }
+                }
+                document.getElementById('btn-theme').onclick = () => toggleTheme();
+
+                document.getElementById('bg-select').onchange = (e) => {
+                    if (e.target.value === 'custom') document.getElementById('bg-upload').click();
+                    else { app.bg = e.target.value; app.bgImg = null; }
+                };
+                document.getElementById('bg-upload').onchange = e => {
+                    const f = e.target.files[0];
+                    const r = new FileReader();
+                    r.onload = ev => {
+                        const img = new Image();
+                        img.onload = () => { app.bg = 'custom'; app.bgImg = img; };
+                        img.src = ev.target.result;
+                    };
+                    r.readAsDataURL(f);
+                };
+
+                document.getElementById('color-picker').oninput = e => {
+                    app.color = e.target.value;
+                    // Update selected object's color in real-time
+                    if (app.selection !== null && app.objects[app.selection]) {
+                        const obj = app.objects[app.selection];
+                        if (obj.type === 'text' || obj.type === 'shape' || obj.type === 'stroke') {
+                            obj.color = e.target.value;
+                        }
+                    }
+                };
+                document.getElementById('size-slider').oninput = e => {
+                    app.size = parseInt(e.target.value);
+                    // Update selected object's size in real-time
+                    if (app.selection !== null && app.objects[app.selection]) {
+                        const obj = app.objects[app.selection];
+                        if (obj.type === 'text' || obj.type === 'shape' || obj.type === 'stroke') {
+                            obj.size = app.size;
+                        }
+                    }
+                };
+                document.getElementById('btn-delete').onclick = () => { if (app.selection !== null) { app.objects.splice(app.selection, 1); app.selection = null; saveHistory(); } };
+                document.getElementById('btn-rec-menu').onclick = () => document.getElementById('rec-panel').classList.toggle('visible');
+                document.getElementById('btn-help').onclick = () => document.getElementById('help-modal').classList.add('active');
+
+                // Export image functionality
+                document.getElementById('btn-export').onclick = () => {
+                    const tempCanvas = document.createElement('canvas');
+                    tempCanvas.width = canvas.width;
+                    tempCanvas.height = canvas.height;
+                    const tempCtx = tempCanvas.getContext('2d');
+                    tempCtx.drawImage(canvas, 0, 0);
+                    const link = document.createElement('a');
+                    link.download = 'whiteboard-export.png';
+                    link.href = tempCanvas.toDataURL('image/png');
+                    link.click();
+                };
+
+                function saveHistory() {
+                    const snapshot = JSON.parse(JSON.stringify({
+                        objects: app.objects.map(o => {
+                            if (o.type === 'image') return { ...o, imgSrc: o.img.src };
+                            return o;
+                        }),
+                        view: app.view,
+                        bg: app.bg,
+                        theme: app.theme
+                    }));
+                    app.history.undo.push(snapshot);
+                    if (app.history.undo.length > 50) app.history.undo.shift();
+                    app.history.redo = [];
+                }
+
+                document.getElementById('btn-undo').onclick = () => {
+                    if (app.history.undo.length > 0) {
+                        app.history.redo.push(JSON.parse(JSON.stringify({
+                            objects: app.objects.map(o => {
+                                if (o.type === 'image') return { ...o, imgSrc: o.img.src };
+                                return o;
+                            }),
+                            view: app.view,
+                            bg: app.bg,
+                            theme: app.theme
+                        })));
+                        const prev = app.history.undo.pop();
+                        app.objects = prev.objects.map(o => {
+                            if (o.type === 'image') {
+                                const img = new Image();
+                                img.src = o.imgSrc;
+                                return { ...o, img };
+                            }
+                            return o;
+                        });
+                        app.view = prev.view;
+                        app.bg = prev.bg;
+                        app.theme = prev.theme;
+                        if (app.theme === 'dark') toggleTheme(true);
+                    }
+                };
+
+                document.getElementById('btn-redo').onclick = () => {
+                    if (app.history.redo.length > 0) {
+                        app.history.undo.push(JSON.parse(JSON.stringify({
+                            objects: app.objects.map(o => {
+                                if (o.type === 'image') return { ...o, imgSrc: o.img.src };
+                                return o;
+                            }),
+                            view: app.view,
+                            bg: app.bg,
+                            theme: app.theme
+                        })));
+                        const next = app.history.redo.pop();
+                        app.objects = next.objects.map(o => {
+                            if (o.type === 'image') {
+                                const img = new Image();
+                                img.src = o.imgSrc;
+                                return { ...o, img };
+                            }
+                            return o;
+                        });
+                        app.view = next.view;
+                        app.bg = next.bg;
+                        app.theme = next.theme;
+                        if (app.theme === 'dark') toggleTheme(true);
+                    }
+                };
+
+                document.getElementById('btn-fill').onclick = () => {
+                    document.getElementById('color-wheel-modal').style.display = 'block';
+                };
+
+                // Color Wheel Logic
+                const colorWheel = document.getElementById('color-wheel');
+                const selectedColor = document.getElementById('selected-color');
+                let isColorWheelDragging = false;
+
+                colorWheel.addEventListener('mousedown', (e) => {
+                    isColorWheelDragging = true;
+                    updateColor(e);
+                });
+
+                document.addEventListener('mousemove', (e) => {
+                    if (isColorWheelDragging) updateColor(e);
+                });
+
+                document.addEventListener('mouseup', () => {
+                    isColorWheelDragging = false;
+                });
+
+                function updateColor(e) {
+                    const rect = colorWheel.getBoundingClientRect();
+                    const centerX = rect.left + rect.width / 2;
+                    const centerY = rect.top + rect.height / 2;
+                    const mouseX = e.clientX;
+                    const mouseY = e.clientY;
+
+                    const angle = Math.atan2(mouseY - centerY, mouseX - centerX);
+                    const distance = Math.min(Math.sqrt(Math.pow(mouseX - centerX, 2) + Math.pow(mouseY - centerY, 2)), rect.width / 2);
+
+                    const hue = (angle + Math.PI) / (2 * Math.PI) * 360;
+                    const saturation = distance / (rect.width / 2) * 100;
+                    const lightness = 50;
+
+                    app.fillColor = `hsl(${hue}, ${saturation}%, ${lightness}%)`;
+                    selectedColor.style.backgroundColor = app.fillColor;
+                }
+
+                document.getElementById('btn-apply-fill').onclick = () => {
+                    document.getElementById('color-wheel-modal').style.display = 'none';
+                    setTool('fill');
+                };
+
+                document.getElementById('btn-ai').onclick = async () => {
+                    const k = prompt(`Enter API Key:`);
+                    if (!k) return;
+                    alert("Mock: Canvas sent to AI for analysis.");
+                };
+
+                // ============= TEMPLATES =============
+                const TEMPLATES = {
+                    blank: { objects: [], bg: 'dots' },
+                    flowchart: {
+                        objects: [
+                            { id: 1, type: 'shape', shape: 'rect', x: 300, y: 100, w: 120, h: 60, color: '#6c5ce7', size: 2 },
+                            { id: 2, type: 'shape', shape: 'diamond', x: 300, y: 220, w: 120, h: 80, color: '#00b894', size: 2 },
+                            { id: 3, type: 'shape', shape: 'rect', x: 150, y: 360, w: 100, h: 50, color: '#fd79a8', size: 2 },
+                            { id: 4, type: 'shape', shape: 'rect', x: 450, y: 360, w: 100, h: 50, color: '#fd79a8', size: 2 },
+                            { id: 5, type: 'text', text: 'Start', x: 335, y: 138, color: '#000', size: 3 },
+                            { id: 6, type: 'text', text: 'Decision?', x: 320, y: 268, color: '#000', size: 3 }
+                        ], bg: 'grid'
+                    },
+                    kanban: {
+                        objects: [
+                            { id: 1, type: 'note', text: 'To Do', x: 50, y: 50, w: 200, h: 300 },
+                            { id: 2, type: 'note', text: 'In Progress', x: 280, y: 50, w: 200, h: 300 },
+                            { id: 3, type: 'note', text: 'Done', x: 510, y: 50, w: 200, h: 300 }
+                        ], bg: 'white'
+                    },
+                    mindmap: {
+                        objects: [
+                            { id: 1, type: 'shape', shape: 'circle', x: 350, y: 200, w: 100, h: 100, color: '#6c5ce7', size: 3 },
+                            { id: 2, type: 'text', text: 'Main Idea', x: 365, y: 258, color: '#000', size: 3 },
+                            { id: 3, type: 'shape', shape: 'circle', x: 150, y: 100, w: 80, h: 80, color: '#00b894', size: 2 },
+                            { id: 4, type: 'shape', shape: 'circle', x: 550, y: 100, w: 80, h: 80, color: '#fd79a8', size: 2 },
+                            { id: 5, type: 'shape', shape: 'circle', x: 150, y: 320, w: 80, h: 80, color: '#fdcb6e', size: 2 },
+                            { id: 6, type: 'shape', shape: 'circle', x: 550, y: 320, w: 80, h: 80, color: '#74b9ff', size: 2 }
+                        ], bg: 'dots'
+                    },
+                    lecture: {
+                        objects: [
+                            { id: 1, type: 'text', text: 'Lecture Title', x: 50, y: 60, color: '#6c5ce7', size: 8 },
+                            { id: 2, type: 'text', text: '• Point 1', x: 50, y: 120, color: '#000', size: 4 },
+                            { id: 3, type: 'text', text: '• Point 2', x: 50, y: 160, color: '#000', size: 4 },
+                            { id: 4, type: 'text', text: '• Point 3', x: 50, y: 200, color: '#000', size: 4 }
+                        ], bg: 'white'
+                    },
+                    brainstorm: {
+                        objects: [
+                            { id: 1, type: 'note', text: 'Idea 1', x: 100, y: 100, w: 120, h: 80 },
+                            { id: 2, type: 'note', text: 'Idea 2', x: 300, y: 80, w: 120, h: 80 },
+                            { id: 3, type: 'note', text: 'Idea 3', x: 500, y: 120, w: 120, h: 80 },
+                            { id: 4, type: 'note', text: 'Idea 4', x: 200, y: 250, w: 120, h: 80 },
+                            { id: 5, type: 'note', text: 'Idea 5', x: 400, y: 280, w: 120, h: 80 }
+                        ], bg: 'dots'
+                    }
+                };
+
+                document.getElementById('btn-templates').onclick = () => {
+                    document.getElementById('templates-modal').classList.add('active');
+                };
+
+                document.querySelectorAll('.template-card').forEach(card => {
+                    card.onclick = () => {
+                        const name = card.dataset.template;
+                        const t = TEMPLATES[name];
+                        if (t) {
+                            app.objects = JSON.parse(JSON.stringify(t.objects));
+                            app.bg = t.bg;
+                            saveHistory();
+                        }
+                        document.getElementById('templates-modal').classList.remove('active');
+                    };
+                });
+
+                // ============= LAYERS =============
+                function renderLayers() {
+                    const list = document.getElementById('layers-list');
+                    list.innerHTML = '';
+                    app.layers.forEach((layer, i) => {
+                        const div = document.createElement('div');
+                        div.className = 'layer-item' + (i === app.activeLayer ? ' active' : '');
+                        div.innerHTML = `
+                        <input type="checkbox" ${layer.visible ? 'checked' : ''} onclick="event.stopPropagation(); app.layers[${i}].visible = this.checked;">
+                        <span class="layer-name">${layer.name}</span>
+                        <span style="font-size:12px;">${layer.locked ? '🔒' : ''}</span>
+                    `;
+                        div.onclick = () => { app.activeLayer = i; renderLayers(); };
+                        list.appendChild(div);
+                    });
+                }
+
+                document.getElementById('btn-layers').onclick = () => {
+                    document.getElementById('layers-panel').classList.toggle('visible');
+                    renderLayers();
+                };
+
+                document.getElementById('btn-add-layer').onclick = () => {
+                    app.layers.push({ id: Date.now(), name: `Layer ${app.layers.length + 1}`, visible: true, locked: false });
+                    renderLayers();
+                };
+
+                // ============= PAGES =============
+                function renderPages() {
+                    const list = document.getElementById('pages-list');
+                    list.innerHTML = '';
+                    app.pages.forEach((page, i) => {
+                        const btn = document.createElement('button');
+                        btn.className = 'page-tab' + (i === app.activePage ? ' active' : '');
+                        btn.textContent = page.name;
+                        btn.onclick = () => switchPage(i);
+                        list.appendChild(btn);
+                    });
+                }
+
+                function switchPage(index) {
+                    // Save current page state
+                    app.pages[app.activePage].objects = JSON.parse(JSON.stringify(app.objects));
+                    app.pages[app.activePage].view = { ...app.view };
+                    app.pages[app.activePage].bg = app.bg;
+                    // Load new page
+                    app.activePage = index;
+                    const page = app.pages[index];
+                    app.objects = JSON.parse(JSON.stringify(page.objects));
+                    app.view = { ...page.view };
+                    app.bg = page.bg;
+                    app.selection = null;
+                    renderPages();
+                }
+
+                document.getElementById('btn-add-page').onclick = () => {
+                    app.pages.push({ id: Date.now(), name: `Page ${app.pages.length + 1}`, objects: [], view: { x: 0, y: 0, z: 1 }, bg: 'dots' });
+                    renderPages();
+                };
+
+                // ============= LASER POINTER =============
+                document.getElementById('btn-laser').onclick = () => setTool('laser');
+
+                canvas.addEventListener('mousemove', e => {
+                    if (app.mode === 'laser') {
+                        const mx = (e.clientX - app.view.x) / app.view.z;
+                        const my = (e.clientY - app.view.y) / app.view.z;
+                        app.laserTrail.push({ x: mx, y: my, alpha: 1 });
+                        if (app.laserTrail.length > 30) app.laserTrail.shift();
+                    }
+                });
+
+                // Decay laser trail
+                setInterval(() => {
+                    app.laserTrail = app.laserTrail.filter(p => {
+                        p.alpha -= 0.05;
+                        return p.alpha > 0;
+                    });
+                }, 50);
+
+                // ============= COMMENTS =============
+                document.getElementById('btn-comment').onclick = () => setTool('comment');
+
+                // ============= VOICE NOTES =============
+                document.getElementById('btn-voice').onclick = async () => {
+                    if (app.voiceRecording) {
+                        app.voiceRecorder.stop();
+                        app.voiceRecording = false;
+                        return;
+                    }
+                    try {
+                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        const recorder = new MediaRecorder(stream);
+                        const chunks = [];
+                        recorder.ondataavailable = e => chunks.push(e.data);
+                        recorder.onstop = () => {
+                            const blob = new Blob(chunks, { type: 'audio/webm' });
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                                const cx = (-app.view.x + canvas.width / 2) / app.view.z;
+                                const cy = (-app.view.y + canvas.height / 2) / app.view.z;
+                                app.objects.push({ id: Date.now(), type: 'audio', x: cx, y: cy, data: reader.result });
+                                saveHistory();
+                            };
+                            reader.readAsDataURL(blob);
+                            stream.getTracks().forEach(t => t.stop());
+                        };
+                        recorder.start();
+                        app.voiceRecorder = recorder;
+                        app.voiceRecording = true;
+                        alert('Recording... Click voice button again to stop.');
+                    } catch (e) { alert('Microphone access denied!'); }
+                };
+
+                // ============= ANALYTICS =============
+                document.getElementById('btn-analytics').onclick = () => {
+                    const strokes = app.objects.filter(o => o.type === 'stroke').length;
+                    const shapes = app.objects.filter(o => o.type === 'shape').length;
+                    const texts = app.objects.filter(o => o.type === 'text' || o.type === 'note').length;
+                    const mins = Math.floor((Date.now() - app.analytics.sessionStart) / 60000);
+                    document.getElementById('stat-objects').textContent = app.objects.length;
+                    document.getElementById('stat-strokes').textContent = strokes;
+                    document.getElementById('stat-shapes').textContent = shapes;
+                    document.getElementById('stat-texts').textContent = texts;
+                    document.getElementById('stat-time').textContent = mins + 'm';
+                    document.getElementById('stat-edits').textContent = app.analytics.edits;
+                    document.getElementById('analytics-modal').classList.add('active');
+                };
+
+                // Track edits
+                const origSaveHistory = saveHistory;
+                window.saveHistoryWrapper = function () {
+                    app.analytics.edits++;
+                    origSaveHistory();
+                };
+
+                // ============= VERSION HISTORY =============
+                let historySnapshots = [];
+                document.getElementById('btn-history').onclick = () => {
+                    document.getElementById('history-panel').classList.toggle('visible');
+                    document.getElementById('history-slider').max = app.history.undo.length;
+                    document.getElementById('history-slider').value = app.history.undo.length;
+                };
+
+                document.getElementById('history-slider').oninput = e => {
+                    const idx = parseInt(e.target.value);
+                    if (app.history.undo[idx]) {
+                        const snap = app.history.undo[idx];
+                        app.objects = JSON.parse(JSON.stringify(snap.objects.map(o => {
+                            if (o.type === 'image' && o.imgSrc) {
+                                const img = new Image();
+                                img.src = o.imgSrc;
+                                return { ...o, img };
+                            }
+                            return o;
+                        })));
+                        document.getElementById('history-time').textContent = `Snapshot ${idx + 1}`;
+                    }
+                };
+
+                // ============= SNAP GUIDES (render in loop) =============
+                function getSnapGuides(obj) {
+                    if (!app.snapEnabled) return { x: null, y: null };
+                    const b = getBounds(obj);
+                    const cx = b.x + b.w / 2;
+                    const cy = b.y + b.h / 2;
+                    let snapX = null, snapY = null;
+
+                    for (const other of app.objects) {
+                        if (other === obj) continue;
+                        const ob = getBounds(other);
+                        const ocx = ob.x + ob.w / 2;
+                        const ocy = ob.y + ob.h / 2;
+
+                        if (Math.abs(cx - ocx) < 10) snapX = ocx;
+                        if (Math.abs(cy - ocy) < 10) snapY = ocy;
+                        if (Math.abs(b.x - ob.x) < 10) snapX = ob.x + b.w / 2;
+                        if (Math.abs(b.y - ob.y) < 10) snapY = ob.y + b.h / 2;
+                    }
+                    return { x: snapX, y: snapY };
+                }
+
+                // ============= STICKY NOTES EDITING (extend dblclick) =============
+                // Already handled in existing dblclick - just need to also detect notes
+
+                // ============= LIVE COLLABORATION (PeerJS) =============
+                let peer = null;
+                let connections = [];
+                let isHost = false;
+                let roomId = null;
+
+                function generateRoomCode() {
+                    return Math.random().toString(36).substring(2, 8).toUpperCase();
+                }
+
+                function updateConnectionStatus(status, color) {
+                    const el = document.getElementById('connection-status');
+                    const colors = { green: '🟢', yellow: '🟡', red: '🔴', white: '⚪' };
+                    el.textContent = (colors[color] || '⚪') + ' ' + status;
+                }
+
+                function broadcastObjects() {
+                    const data = { type: 'sync', objects: app.objects, bg: app.bg };
+                    connections.forEach(conn => {
+                        if (conn.open) conn.send(data);
+                    });
+                }
+
+                function handleIncomingData(data) {
+                    if (data.type === 'sync') {
+                        app.objects = data.objects.map(o => {
+                            if (o.type === 'image' && o.imgSrc) {
+                                const img = new Image();
+                                img.src = o.imgSrc;
+                                return { ...o, img };
+                            }
+                            return o;
+                        });
+                        app.bg = data.bg || app.bg;
+                    }
+                }
+
+                function setupConnection(conn) {
+                    connections.push(conn);
+                    conn.on('data', handleIncomingData);
+                    conn.on('open', () => {
+                        updateConnectionStatus(`Connected (${connections.length} peer${connections.length > 1 ? 's' : ''})`, 'green');
+                        // Send current state to new peer
+                        if (isHost) {
+                            conn.send({ type: 'sync', objects: app.objects, bg: app.bg });
+                        }
+                    });
+                    conn.on('close', () => {
+                        connections = connections.filter(c => c !== conn);
+                        if (connections.length === 0) {
+                            updateConnectionStatus('Waiting for peers...', 'yellow');
+                        } else {
+                            updateConnectionStatus(`Connected (${connections.length} peer${connections.length > 1 ? 's' : ''})`, 'green');
+                        }
+                    });
+                }
+
+                document.getElementById('btn-share').onclick = () => {
+                    document.getElementById('share-modal').style.display = 'flex';
+                };
+
+                document.getElementById('btn-create-room').onclick = () => {
+                    roomId = generateRoomCode();
+                    isHost = true;
+
+                    peer = new Peer('wb-' + roomId);
+                    peer.on('open', () => {
+                        document.getElementById('my-room-code').textContent = roomId;
+                        document.getElementById('room-code-display').style.display = 'block';
+                        document.getElementById('btn-create-room').style.display = 'none';
+                        document.getElementById('btn-leave-room').style.display = 'block';
+                        updateConnectionStatus('Room created! Waiting...', 'yellow');
+                    });
+                    peer.on('connection', setupConnection);
+                    peer.on('error', (err) => {
+                        alert('Connection error: ' + err.message);
+                        updateConnectionStatus('Error', 'red');
+                    });
+                };
+
+                document.getElementById('btn-join-room').onclick = () => {
+                    const code = document.getElementById('join-code-input').value.trim().toUpperCase();
+                    if (!code) { alert('Enter a room code!'); return; }
+
+                    roomId = code;
+                    isHost = false;
+
+                    peer = new Peer();
+                    peer.on('open', () => {
+                        const conn = peer.connect('wb-' + code);
+                        conn.on('open', () => {
+                            setupConnection(conn);
+                            document.getElementById('btn-create-room').style.display = 'none';
+                            document.getElementById('btn-leave-room').style.display = 'block';
+                        });
+                        conn.on('error', () => {
+                            alert('Could not connect to room!');
+                        });
+                    });
+                    peer.on('error', (err) => {
+                        alert('Connection error: ' + err.message);
+                    });
+                };
+
+                document.getElementById('btn-leave-room').onclick = () => {
+                    connections.forEach(c => c.close());
+                    connections = [];
+                    if (peer) peer.destroy();
+                    peer = null;
+                    isHost = false;
+                    roomId = null;
+                    document.getElementById('room-code-display').style.display = 'none';
+                    document.getElementById('btn-create-room').style.display = 'block';
+                    document.getElementById('btn-leave-room').style.display = 'none';
+                    updateConnectionStatus('Not Connected', 'white');
+                };
+
+                // Override saveHistory to broadcast changes
+                const originalSaveHistory = saveHistory;
+                saveHistory = function () {
+                    originalSaveHistory();
+                    if (connections.length > 0) {
+                        broadcastObjects();
+                    }
+                };
+
+                // ============= CONTEXT MENU =============
+                const contextMenu = document.getElementById('context-menu');
+                let contextTarget = null;
+                let contextTargetIndex = null;
+
+                function showContextMenu(x, y, obj, idx) {
+                    contextTarget = obj;
+                    contextTargetIndex = idx;
+                    contextMenu.style.left = x + 'px';
+                    contextMenu.style.top = y + 'px';
+                    contextMenu.style.display = 'block';
+                }
+
+                function hideContextMenu() {
+                    contextMenu.style.display = 'none';
+                    contextTarget = null;
+                    contextTargetIndex = null;
+                }
+
+                document.addEventListener('click', (e) => {
+                    if (!contextMenu.contains(e.target)) hideContextMenu();
+                });
+
+                document.getElementById('ctx-copy').onclick = () => {
+                    if (contextTarget) {
+                        const copy = JSON.parse(JSON.stringify(contextTarget));
+                        copy.id = Date.now();
+                        copy.x = (copy.x || 0) + 20;
+                        copy.y = (copy.y || 0) + 20;
+                        if (copy.type === 'image' && contextTarget.img) {
+                            const img = new Image();
+                            img.src = contextTarget.img.src;
+                            copy.img = img;
+                        }
+                        app.objects.push(copy);
+                        saveHistory();
+                    }
+                    hideContextMenu();
+                };
+
+                document.getElementById('ctx-edit').onclick = () => {
+                    if (contextTarget) {
+                        if (contextTarget.type === 'text') {
+                            const screenX = contextTarget.x * app.view.z + app.view.x;
+                            const screenY = contextTarget.y * app.view.z + app.view.y;
+                            showTextEditor(screenX, screenY, contextTarget);
+                        } else if (contextTarget.type === 'note') {
+                            const newText = prompt('Edit note:', contextTarget.text);
+                            if (newText !== null) { contextTarget.text = newText; saveHistory(); }
+                        } else if (['shape', 'rectangle', 'circle'].includes(contextTarget.type)) {
+                            const newColor = prompt('Enter fill color:', contextTarget.fill || '#ffffff');
+                            if (newColor) { contextTarget.fill = newColor; saveHistory(); }
+                        } else { alert('Double-click to edit this object.'); }
+                    }
+                    hideContextMenu();
+                };
+
+                document.getElementById('ctx-delete').onclick = () => {
+                    if (contextTargetIndex !== null) {
+                        app.objects.splice(contextTargetIndex, 1);
+                        app.selection = null;
+                        saveHistory();
+                    }
+                    hideContextMenu();
+                };
+
+                canvas.addEventListener('contextmenu', (e) => {
+                    e.preventDefault();
+                    const mx = (e.clientX - app.view.x) / app.view.z;
+                    const my = (e.clientY - app.view.y) / app.view.z;
+                    for (let i = app.objects.length - 1; i >= 0; i--) {
+                        const obj = app.objects[i];
+                        const b = getBounds(obj);
+                        if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) {
+                            app.selection = i;
+                            showContextMenu(e.clientX, e.clientY, obj, i);
+                            return;
+                        }
+                    }
+                });
+
+                // Initialize features
+                renderPages();
+                renderLayers();
+
+                init();
+            </script>
+</body>
+
+</html>
